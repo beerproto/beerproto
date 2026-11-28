@@ -52,6 +52,35 @@ message EquipmentItemType {
   VolumeType transfer_loss = 11;
 }
 
+// One job a vessel does in one brew: the item of the brew's EquipmentType
+// doing it, the job, and, on a job shared by more than one vessel, the share of
+// the job's volume this vessel holds.
+//
+// A job is an EquipmentBaseForm, and need not equal the item's own form: a
+// kettle mashing (brew in a bag) is an item of form BREW_KETTLE with a use of
+// job MASH_TUN. A Grainfather mashing, lautering, boiling and whirlpooling is
+// four uses naming one item, and the item is in equipment_items once, so a
+// sum over the items (losses) counts it once.
+//
+// Equipment with no uses (a setup, a BeerJSON import) is read by each item's
+// own form.
+message VesselUse {
+  // An EquipmentItemType.id in the same brew's EquipmentType.
+  string item_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.uuid = true
+  ];
+  EquipmentBaseForm job = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).enum = {
+      not_in: [0]
+    }
+  ];
+  // The share of the job's volume this vessel holds. Unset when the vessel is
+  // alone on its job: it holds the whole of it.
+  VolumeType volume = 3;
+}
+
 enum EquipmentBaseForm {
   EQUIPMENT_BASE_FORM_UNSPECIFIED = 0;
   // HLT
@@ -74,15 +103,18 @@ enum EquipmentBaseForm {
 }
 
 // Provides necessary information for brewing equipment set
+//
+// It is also the vessel list a recipe or a batch holds, which may have no name
+// (it was not filled from a setup) and no items (a recipe that names no
+// vessels yet), so neither is required.
 message EquipmentType {
   string id = 1 [
     (buf.validate.field).required = true,
     (buf.validate.field).string.uuid = true
   ];
-  string name = 2 [
-    (buf.validate.field).required = true,
-    (buf.validate.field).string.min_len = 3
-  ];
-  repeated EquipmentItemType equipment_items = 3 [(buf.validate.field).repeated.min_items = 1];
+  // The setup's name. On a recipe or batch, the setup the list was last
+  // filled from, or empty.
+  string name = 2;
+  repeated EquipmentItemType equipment_items = 3;
   PercentType brewhouse_efficiency = 4;
 }

@@ -15,7 +15,7 @@ import "beerproto/v1/water.proto";
 import "google/protobuf/timestamp.proto";
 
 message Batch {
-  string                      id                        = 1;
+  string                     id                        = 1;
   // The recipe this batch was brewed from.
   //
   // Batch holds no RecipeType of its own, so this is the whole of its link to
@@ -25,20 +25,21 @@ message Batch {
   string                      recipe_id                 = 2;
   string                      name                      = 3;
   uint32                      batch                     = 4;
+  // The batch's planned start, which a schedule reads. Each turn has its own
+  // brew_date; the first turn's defaults to this.
   google.protobuf.Timestamp   date                      = 5;
 
   BatchStatusType             status                    = 6;
-  uint32                      brew_step                 = 7;
 
-  EquipmentType  equipment                 = 8;
+  // Every vessel the batch uses, hot side and cold, each once however many
+  // jobs it does. Which job each does is in vessel_uses here (the cold side)
+  // and in each turn's vessel_uses (its hot side).
+  EquipmentType               equipment                 = 8;
   repeated Starter            starters                  = 9;
   WaterAdjustmentStrategyType water_adjustment_strategy = 10;
-  repeated MashAcidAddition   mash_acid_additions       = 11;
 
   FermentationProfile         fermentation_profile      = 12;
   Measurements                measurements              = 13;
-  // What the recipe predicted, frozen at Brew. See Estimates.
-  Estimates                   estimates                 = 14;
 
   repeated Log                logs                      = 15;
   string                      notes                     = 16;
@@ -47,6 +48,99 @@ message Batch {
   // Which acidity target a wine is being made to. Empty for anything that is
   // not wine.
   WineStyleType               wine_style                = 18;
+
+  // The cold-side jobs: FERMENTER, AGING_VESSEL and PACKAGING_VESSEL (a brite
+  // tank), each naming an item of equipment. A split fermentation is two
+  // FERMENTER uses, each with its share. The hot-side jobs are on the turns.
+  repeated VesselUse          vessel_uses               = 19;
+  // The runs of the hot side, in order. A batch brewed once has one; a double
+  // batch has two, both into this batch's one cold side. Never empty.
+  repeated BrewTurn           turns                     = 20;
+  // The beer moving between the cold-side vessels, in order of `at`.
+  repeated VesselTransfer     transfers                 = 21;
+}
+
+// One run of a batch's hot side: its own brew day, vessels, progress and
+// brew-day measurements. Every turn brews the recipe once, at its batch size,
+// into the batch's fermenting vessels.
+message BrewTurn {
+  string                    id                  = 1;
+  google.protobuf.Timestamp brew_date           = 2;
+  // This turn's hot-side jobs: HLT, MASH_TUN, LAUTER_TUN, BREW_KETTLE and
+  // WHIRLPOOL_VESSEL, each naming an item of the batch's equipment. Empty for
+  // a recipe with no hot side (a no-boil kit, a fresh wort kit).
+  repeated VesselUse        vessel_uses         = 3;
+  // How far through its brew-day steps this turn is.
+  uint32                    brew_step           = 4;
+  BrewTurnMeasurements      measurements        = 5;
+  BrewTurnStatus            status              = 6;
+  // The acid doses committed for this turn's mash. See MashAcidAddition.
+  repeated MashAcidAddition mash_acid_additions = 7;
+  // What the recipe predicted for this turn, frozen when it is brewed. Per
+  // turn because the figures depend on the vessels it is brewed in, and a
+  // second turn may use another kettle. See Estimates.
+  Estimates                 estimates           = 8;
+}
+
+enum BrewTurnStatus {
+  BREW_TURN_STATUS_UNSPECIFIED = 0;
+  BREW_TURN_STATUS_PLANNED = 1;
+  BREW_TURN_STATUS_BREWING = 2;
+  BREW_TURN_STATUS_DONE = 3;
+}
+
+// What is measured on one turn's brew day. The batch's own Measurements hold
+// what is measured after the turns come together in the fermenting vessels.
+message BrewTurnMeasurements {
+  // Volumes, in process order. See Measurements for the boil_volume /
+  // pre_boil_volume overlap these carry over.
+  VolumeType      boil_volume             = 1;
+  VolumeType      pre_boil_volume         = 2;
+  VolumeType      post_boil_kettle_volume = 3;
+  VolumeType      boil_off_per_hour       = 4;
+  // What this turn put into the fermenting vessels. The batch's
+  // Measurements.fermenter_volume is the whole, once every turn is in.
+  VolumeType      fermenter_volume        = 5;
+
+  // Gravities, in process order. `first_wort_gravity` is the first runnings,
+  // before any sparge is collected; with pre_boil_gravity it separates
+  // conversion in the tun from how well the grain bed was rinsed.
+  GravityType     first_wort_gravity      = 6;
+  GravityType     pre_boil_gravity        = 7;
+  GravityType     post_boil_gravity       = 8;
+  // The gravity this turn's wort went into the fermenter at. The batch's
+  // Measurements.original_gravity is the turns mixed.
+  GravityType     original_gravity        = 9;
+
+  // All four halves of beerproto.EfficiencyType, for this turn.
+  PercentType     conversion_efficiency   = 10;
+  PercentType     lauter_efficiency       = 11;
+  PercentType     mash_efficiency         = 12;
+  PercentType     brewhouse_efficiency    = 13;
+
+  AcidityType     mash_ph                 = 14;
+  // What the boil actually ran for. Drives the real boil-off rate.
+  TimeType        boil_time               = 15;
+}
+
+// The beer moving from one set of cold-side vessels into the next: fermenters
+// to a barrel, a barrel to a brite tank. A split fermentation's two fermenters
+// going into one brite tank is one transfer.
+//
+// Transfers go forwards only, fermenter → aging vessel → brite tank, and either
+// later job may be skipped. Packaging straight from the vessels the beer is in
+// needs no transfer.
+message VesselTransfer {
+  string                    id            = 1;
+  // EquipmentItemType ids of the batch's equipment the beer left.
+  repeated string           from_item_ids = 2;
+  // EquipmentItemType ids of the batch's equipment the beer went into.
+  repeated string           to_item_ids   = 3;
+  google.protobuf.Timestamp at            = 4;
+  // What went in, across every `to` vessel.
+  VolumeType                volume        = 5;
+  // What was left behind or spilt.
+  VolumeType                loss          = 6;
 }
 
 // The shape of wine being made, for the sake of the acidity it is aimed at.
@@ -233,44 +327,27 @@ message FermentationProfile {
 //
 // Observations only. A change to the plan — a substituted hop, a different
 // weight — is a design change, and belongs with the recipe rather than here.
+//
+// These are the batch's figures once its turns are together in the fermenting
+// vessels. What is measured on a brew day is per turn, on
+// BrewTurnMeasurements.
 message Measurements {
   // Volumes, roughly in process order.
   //
-  // NOTE: two pairs here overlap and the difference is not written down
-  // anywhere. `boil_volume` and `pre_boil_volume` are separate labelled fields
-  // in the pre-boil group; `bottling_volume` is collected at conditioning and
-  // `packaging_volume` at completion. Both pairs are live, so neither can just
-  // be dropped, but which one a brewer should fill in is undocumented.
-  VolumeType      boil_volume             = 1;
-  VolumeType      pre_boil_volume         = 2;
-  VolumeType      post_boil_kettle_volume = 3;
+  // NOTE: `bottling_volume` is collected at conditioning and
+  // `packaging_volume` at completion. Both are live, so neither can just be
+  // dropped, but which one a brewer should fill in is undocumented.
   VolumeType      batch_volume            = 4;
+  // Into the fermenting vessels, every turn together.
   VolumeType      fermenter_volume        = 5;
   VolumeType      fermenter_topup         = 6;
   VolumeType      bottling_volume         = 7;
   VolumeType      packaging_volume        = 8;
-  VolumeType      boil_off_per_hour       = 9;
 
-  // Gravities, in process order.
-  //
-  // `first_wort_gravity` is the first runnings, before any sparge is collected.
-  // Read together with pre_boil_gravity it separates conversion in the tun from
-  // how well the grain bed was rinsed — the measurement
-  // `conversion_efficiency` needs.
-  GravityType     first_wort_gravity      = 10;
-  GravityType     pre_boil_gravity        = 11;
-  GravityType     post_boil_gravity       = 12;
+  // The turns mixed in the fermenting vessels. Each turn's own is on
+  // BrewTurnMeasurements.
   GravityType     original_gravity        = 13;
   GravityType     final_gravity           = 14;
-
-  // All four halves of beerproto.EfficiencyType. Brewhouse plans every one of
-  // them, and this used to measure only mash and brewhouse, which made the
-  // other two impossible to check against the plan. Lauter is what other tools
-  // call kettle efficiency.
-  PercentType     conversion_efficiency   = 15;
-  PercentType     lauter_efficiency       = 16;
-  PercentType     mash_efficiency         = 17;
-  PercentType     brewhouse_efficiency    = 18;
 
   PercentType     alcohol_by_volume       = 19;
   PercentType     attenuation             = 20;
@@ -282,14 +359,10 @@ message Measurements {
   // from the lab. Expect it empty on most batches.
   BitternessType  bitterness              = 22;
 
-  AcidityType     mash_ph                 = 23;
   // Measured counterpart to RecipeType.beer_ph, which was a target with nothing
   // to compare against.
   AcidityType     beer_ph                 = 24;
 
-  // What the boil actually ran for, as against the brewhouse's planned
-  // boil_time. Drives the real boil-off rate.
-  TimeType        boil_time               = 25;
   TemperatureType carbonation_temperature = 26;
 
   // Titratable acidity, off a titration rather than a meter.
@@ -313,9 +386,12 @@ message Measurements {
 // the pre-boil figures, which depend on the system the beer is brewed on and
 // so cannot belong to a recipe at all.
 //
-// Written once, when the batch is brewed, and never recomputed — which is the
+// Held per BrewTurn, because the pre-boil figures and the mash pH depend on
+// the vessels that turn is brewed in.
+//
+// Written once, when the turn is brewed, and never recomputed — which is the
 // whole point. Every figure here depends on a formula choice, and re-deriving
-// them later against different choices silently rewrites what the batch
+// them later against different choices silently rewrites what the turn
 // predicted on the day, destroying the one comparison a batch record exists to
 // support.
 message Estimates {
