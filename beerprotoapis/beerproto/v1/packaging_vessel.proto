@@ -44,6 +44,8 @@ enum PackagingVesselUnit {
   PACKAGING_VESSEL_UNIT_OTHER = 6;
   // can
   PACKAGING_VESSEL_UNIT_CAN = 7;
+  // barrel: a wooden cask beer is aged in, tracked one by one as a keg is
+  PACKAGING_VESSEL_UNIT_BARREL = 8;
 }
  
 // PackagingVesselType - a per vessel representation of a packaging process
