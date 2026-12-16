@@ -288,6 +288,11 @@ message Log {
   TemperatureType temperature = 6;
   // Set on the entries where the brewer actually sat down with a glass.
   Taste                     taste = 7;
+  // Who wrote it: the account's id, and its name as it read then — shown
+  // beside the entry ("Ross · Fermenting") without looking anyone up. Empty
+  // on entries written before this was recorded.
+  string                    author_user_id = 8;
+  string                    author_name    = 9;
 }
 
 // A tasting recorded against a log entry.
